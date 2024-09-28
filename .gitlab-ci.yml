@@ -1,0 +1,72 @@
+# Change pip's cache directory to be inside the project directory since we can
+# only cache local items.
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+# Pip's cache doesn't store the python packages
+# https://pip.pypa.io/en/stable/reference/pip_install/#caching
+cache:
+  paths:
+    - .cache/pip
+
+stages:
+  - linting
+  - build
+
+.lint-base:
+  stage: linting
+  image: python:3.12-alpine
+  only:
+    - merge_requests
+    - master
+    - tags
+
+ruff-check:
+  extends: .lint-base
+  allow_failure: true
+  script:
+    - pip install ruff
+    - ruff check fortinet_cert_renewer --exit-zero --output-format gitlab > gl-code-quality-report.json
+    - ruff check fortinet_cert_renewer
+  artifacts:
+    reports:
+      codequality: gl-code-quality-report.json
+    when: always
+
+ruff-format:
+  extends: .lint-base
+  script:
+    - pip install ruff
+    - ruff format fortinet_cert_renewer
+
+type-check:
+  extends: .lint-base
+  script:
+    - apk add gcc libc-dev libffi-dev
+    - pip install poetry
+    - poetry config virtualenvs.create false
+    - poetry install --with dev
+    - poetry run mypy --install-types --non-interactive fortinet_cert_renewer
+    - poetry run mypy fortinet_cert_renewer
+
+.build-base:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:debug
+    entrypoint: [""]
+
+build-prod:
+  extends: .build-base
+  script:
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > /kaniko/.docker/config.json
+    - /kaniko/executor --context $CI_PROJECT_DIR --dockerfile $CI_PROJECT_DIR/docker/Dockerfile --destination $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG --build-arg PACKAGE_VERSION=${CI_COMMIT_TAG}
+  only:
+    - tags
+
+build-dev:
+  extends: .build-base
+  script:
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > /kaniko/.docker/config.json
+    - /kaniko/executor --context $CI_PROJECT_DIR --dockerfile $CI_PROJECT_DIR/docker/Dockerfile --destination $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG --destination $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA --build-arg PACKAGE_VERSION=${CI_COMMIT_SHORT_SHA}
+  only:
+    - main

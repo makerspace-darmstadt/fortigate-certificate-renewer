@@ -1,0 +1,30 @@
+version: "3"
+
+dotenv: [".env", "{{.ENV}}/.env.", "{{.HOME}}/.env"]
+
+tasks:
+  install:
+    cmds:
+      - poetry install
+
+  info:
+    cmds:
+      - poetry env info
+
+  lint:
+    cmds:
+      - poetry run ruff check fortinet_cert_renewer --fix
+      - poetry run ruff format fortinet_cert_renewer
+      - poetry run mypy fortinet_cert_renewer
+
+  build:
+    cmds:
+      - docker build -t fortinet_cert_renewer:development -f docker/Dockerfile  .
+
+  run:
+    cmds:
+      - poetry run python -m fortinet_cert_renewer.renew
+
+  run-docker:
+    cmds:
+      - docker run -it --rm --env-file ./.env fortinet_cert_renewer:development

@@ -1,0 +1,13 @@
+{
+    "recommendations": [
+        "charliermarsh.ruff",
+        "ms-python.python",
+        "ninoseki.vscode-mogami",
+        "usernamehw.errorlens",
+        "oderwat.indent-rainbow",
+        "ms-python.mypy-type-checker",
+        "ms-python.vscode-pylance",
+        "vscode-icons-team.vscode-icons",
+        "samuelcolvin.jinjahtml"
+    ]
+}
