@@ -1,7 +1,7 @@
-ARG PYTHON_VERSION=3.12-alpine
+ARG PYTHON_VERSION=3.13-alpine
 
 # Stage 1: Base image with Poetry
-FROM python:${PYTHON_VERSION} as base-stage
+FROM python:${PYTHON_VERSION} AS base-stage
 
 # Install dependencies and poetry
 ENV POETRY_HOME="/opt/poetry"
@@ -9,7 +9,7 @@ RUN apk add --no-cache curl gcc libc-dev libffi-dev
 RUN curl -sSL https://install.python-poetry.org | python3 -
 
 # Stage 2: Install Python dependencies
-FROM base-stage as dependencies-stage
+FROM base-stage AS dependencies-stage
 
 ENV PATH="$POETRY_HOME/bin:$PATH"
 
@@ -48,7 +48,7 @@ USER app
 
 ENV APP_VERSION=${PACKAGE_VERSION}
 ENV PATH="/app:/app/.venv/bin:$PATH"
-ENV PYTHONPATH "${PYTHONPATH}:/app/src"
+ENV PYTHONPATH="${PYTHONPATH}:/app/src"
 ENV RENEWAL_DOMAIN="vpn.makerspace-darmstadt.de"
 ENV LE_CONTACT_MAIL="it@makerspace-darmstadt.de"
 ENV CERTBOT_BASE_PATH="/app/certbot"

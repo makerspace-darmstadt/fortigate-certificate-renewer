@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     FORTIGATE_API_URL: str = Field(default="fortigate.mksp-da.de")
     FORTIGATE_API_TOKEN: str = Field()
     FORTIGATE_TLS_VERIFY: bool = Field(default=False)
-    FORTIGATE_CERTIFICATE_NAME: str = Field(default="makerspace_vpn")
+    FORTIGATE_CERTIFICATE_NAME: str = Field(default="vpn.makerspace-darmstadt.de")
     FORTIGATE_VDOM: str = Field(default="Makerspace")
 
     # Default Settings

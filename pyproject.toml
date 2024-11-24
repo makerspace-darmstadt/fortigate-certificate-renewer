@@ -6,9 +6,9 @@ authors = ["Daniel Herrmann <daniel.herrmann@makerspace-darmstadt.de>"]
 readme = "README.md"
 
 [tool.poetry.dependencies]
-python = "^3.12"
+python = "^3.13"
 
-certbot = "^2.11.0"
+certbot = "^3"
 certbot-dns-hetzner = "^2.0.1"
 fortigate-api = "^2.0.2"
 pydantic-settings = "^2.5.2"

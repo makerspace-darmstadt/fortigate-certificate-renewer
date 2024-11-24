@@ -49,7 +49,7 @@ def main():
         current_cert_name: str | None = next(
             (
                 cert["name"]
-                for cert in current_certs["results"]
+                for cert in current_certs[0]["results"]
                 if cert["name"].startswith(config.FORTIGATE_CERTIFICATE_NAME)
             ),
             None,
