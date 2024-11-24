@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "fortinet-cert-renewer"
-version = "0.1.0"
+version = "v0.1.0"
 description = ""
 authors = ["Daniel Herrmann <daniel.herrmann@makerspace-darmstadt.de>"]
 readme = "README.md"
