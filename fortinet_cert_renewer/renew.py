@@ -7,7 +7,6 @@ from typing import Any
 
 from cryptography import x509
 from fortigate_api import FortiGate
-from rich import print
 
 from .settings import config
 
@@ -214,7 +213,6 @@ def main() -> None:
     current_cert_name: str | None = None
     if existing_cert:
         print(f"Existing certificate found: {existing_cert['name']}")
-        print(existing_cert)
         current_cert_name = existing_cert["name"]
         # valid_to contains the expiry date in linux format (1776515891). Check if it expires in less than 30 days.
         install_new_cert = (
