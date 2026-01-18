@@ -23,6 +23,7 @@ class Settings(BaseSettings):
         default=["vpn.makerspace-darmstadt.de", "login.mksp-da.de", "fortigate.mksp-da.de"]
     )
     LE_CONTACT_MAIL: str = Field(default="it@makerspace-darmstadt.de")
+    REPLACE_IF_EXPIRES_IN_LESS_THAN: int = Field(default=30)
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

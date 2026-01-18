@@ -1,7 +1,9 @@
 import base64
 import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from cryptography import x509
 from fortigate_api import FortiGate
@@ -12,7 +14,7 @@ from .settings import config
 
 def validate_certificate(cert_file: Path) -> bool:
     """
-    Validate if the certificate is missing or expires in less than 30 days
+    Validate if the certificate is missing or expires in less than the configured number of days
     """
 
     if not cert_file.exists():
@@ -31,7 +33,7 @@ def validate_certificate(cert_file: Path) -> bool:
 
         # Check if certificate expires in less than 30 days
         days_until_expiry = (expiry_date - now).days
-        if days_until_expiry < 30:
+        if days_until_expiry < config.REPLACE_IF_EXPIRES_IN_LESS_THAN:
             print(f"Certificate expires in {days_until_expiry} days (less than 30 days).")
             return False
 
@@ -96,11 +98,11 @@ def install_certificate(fortigate: FortiGate, cert_file: Path, key_file: Path) -
         "scope": "global",
         "type": "regular",
     }
-    # response = fortigate.post(url="api/v2/monitor/vpn-certificate/local/import", data=data)
-    # if not response.ok:
-    #     print("Failed to install new certificate on Fortigate. Exiting.")
-    #     print(response.json())
-    #     raise Exception("Failed to install new certificate on Fortigate.")
+    response = fortigate.post(url="api/v2/monitor/vpn-certificate/local/import", data=data)
+    if not response.ok:
+        print("Failed to install new certificate on Fortigate. Exiting.")
+        print(response.json())
+        raise Exception("Failed to install new certificate on Fortigate.")
 
     print(f"New certificate {new_cert_name} installed on Fortigate.")
     return new_cert_name
@@ -133,6 +135,48 @@ def update_fortigate_certificate_configuration(fortigate: FortiGate, cert_name: 
     print(f"User authentication configuration updated to use certificate {cert_name}.")
 
 
+def ensure_intermediate_ca(fortigate: FortiGate, existing_certs: list[dict[str, Any]], cert_file: Path) -> None:
+    """
+    Ensure that the intermediate CA is installed on the Fortigate Firewall,
+    deletes other Lets Encrypt Intermediate CA certificates.
+    """
+
+    # Get all installed certificates (type: remote-cer)
+    installed_certs = [
+        {"name": c["name"], "subject": c["subject_raw"]} for c in existing_certs if c["type"] == "remote-cer"
+    ]
+    # Remove whitespaces and invert the order of the subject
+    installed_certs = [
+        {"name": c["name"], "subject": ",".join([s.strip().replace(" = ", "=") for s in c["subject"].split(",")[::-1]])}
+        for c in installed_certs
+    ]
+    print(f"Installed certificates: {installed_certs}")
+
+    # Get the issuer of the current certificate (read from cert file)
+    with open(cert_file, "rb") as f:
+        cert_data = f.read()
+        cert = x509.load_pem_x509_certificate(cert_data)
+    issuer = cert.issuer.rfc4514_string()
+    print(f"Issuer of current certificate: {issuer}")
+
+    if any(c["subject"] == issuer for c in installed_certs):
+        print(f"Intermediate CA {issuer} already installed.")
+        return
+
+    # CA certificate is stored as chain.pem in the same directory as the cert file
+    chain_file = cert_file.parent / "chain.pem"
+
+    with open(chain_file, "rb") as read:
+        chain_data = base64.urlsafe_b64encode(read.read(-1)).decode()
+    data = {"file_content": chain_data, "scope": "global"}
+    response = fortigate.post(url="api/v2/monitor/vpn-certificate/remote/import", data=data)
+    if not response.ok:
+        print("Failed to install CA certificate on Fortigate.")
+        print(response.json())
+
+    print("CA certificate installed on Fortigate.")
+
+
 def main() -> None:
     """
     Renew the certificate on the Fortigate Firewall. Steps are as follows:
@@ -145,60 +189,72 @@ def main() -> None:
     - Delete the old certificate from the Fortigate Firewall
     """
 
-    config_path = Path(config.CERTBOT_BASE_PATH) / "config" / "live" / config.CERTIFICATE_DOMAINS[0]
-    cert_file = config_path / "cert.pem"
-    key_file = config_path / "privkey.pem"
-
-    # Validate if the certificate is valid
-    if validate_certificate(cert_file):
-        print("Certificate is valid, nothing to do.")
-        # sys.exit(0)
-    else:
-        # Get a new certificate from Lets Encrypt
-        print("Certificate is missing or expires in less than 30 days. Trying to obtain a new certificate.")
-        get_certificate()
-
     # Connect to the Fortigate API
     fortigate = FortiGate(
         host=config.FORTIGATE_API_URL, token=config.FORTIGATE_API_TOKEN, verify=config.FORTIGATE_TLS_VERIFY
     )
     fortigate.login()
 
-    # Try reading the current certificate from the Fortigate
-    current_cert_name: str | None = None
-    response = fortigate.get(url=f"api/v2/cmdb/vpn.certificate/local?vdom={config.FORTIGATE_VDOM}")
+    # Get all available certificates to check if the current certificate is still valid
+    response = fortigate.get(url="api/v2/monitor/system/available-certificates?scope=global&with_remote=1&with_ca=1")
     if response.status_code != 200:
-        print("Failed to read current certificate from Fortigate. Existing files will not be deleted.")
-        print(response)
-        return
+        print("Failed to read current certificate from Fortigate, cannot continue.")
+        sys.exit(1)
+
+    all_existing_certs = response.json()["results"]
+
+    # Check if (a) a new certificate needs to be installed or (b) the name of the current certificate.
+    # if install_new_cert is True, a new certificate will be installed.
+    # If a new certificate was installed and current_cert_name is not None, the old certificate will be deleted.
+    existing_cert: dict[str, Any] | None = next(
+        (cert for cert in all_existing_certs if cert["name"].startswith(config.FORTIGATE_CERTIFICATE_NAME)),
+        None,
+    )
+    install_new_cert: bool = True
+    current_cert_name: str | None = None
+    if existing_cert:
+        print(f"Existing certificate found: {existing_cert['name']}")
+        print(existing_cert)
+        current_cert_name = existing_cert["name"]
+        # valid_to contains the expiry date in linux format (1776515891). Check if it expires in less than 30 days.
+        install_new_cert = (
+            existing_cert["valid_to"]
+            < datetime.now(UTC).timestamp() + config.REPLACE_IF_EXPIRES_IN_LESS_THAN * 24 * 60 * 60
+        )
+        print(f"Will need to install a new certificate: {install_new_cert} (valid_to: {existing_cert['valid_to']})")
+
+    config_path = Path(config.CERTBOT_BASE_PATH) / "config" / "live" / config.CERTIFICATE_DOMAINS[0]
+    cert_file = config_path / "cert.pem"
+    key_file = config_path / "privkey.pem"
+
+    # Validate if the certificate is valid
+    if validate_certificate(cert_file):
+        print("Certificate is valid, no need to request new one.")
     else:
-        # Parse the response
-        current_certs = response.json()
-        matching_certs = [
-            cert for cert in current_certs[0]["results"] if cert["name"].startswith(config.FORTIGATE_CERTIFICATE_NAME)
-        ]
-        if matching_certs:
-            print(f"Found {len(matching_certs)} matching certificates.")
-            current_cert_name = matching_certs[0]["name"]
-        else:
-            print("No matching certificates found.")
+        # Get a new certificate from Lets Encrypt
+        print("Certificate is missing or expires in less than 30 days. Trying to obtain a new certificate.")
+        get_certificate()
 
     # Install the new certificate on the Fortigate
-    new_cert_name = install_certificate(fortigate, cert_file, key_file)
+    if install_new_cert:
+        new_cert_name = install_certificate(fortigate, cert_file, key_file)
 
     # Update the user authentication configuration
-    update_fortigate_certificate_configuration(fortigate, new_cert_name)
+    update_fortigate_certificate_configuration(
+        fortigate,
+        new_cert_name if install_new_cert else current_cert_name,  # type: ignore
+    )
+
+    # Ensure that the intermediate CA is installed
+    ensure_intermediate_ca(fortigate, all_existing_certs, cert_file)
 
     # Delete the old certificate
-    print(f"Current certificate name: {current_cert_name}")
-    print(f"New certificate name: {new_cert_name}")
-    if current_cert_name and current_cert_name != new_cert_name:
+    if install_new_cert and current_cert_name:
         print(f"Deleting old certificate {current_cert_name}")
         response = fortigate.delete(url=f"api/v2/cmdb/certificate/local/{current_cert_name}")
         if not response.ok:
             print("Failed to delete old certificate on Fortigate. Exiting.")
             print(response.json())
-            return
 
     print("Certificate renewal successful.")
 
