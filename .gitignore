@@ -154,3 +154,6 @@ tmp/
 
 pgsql_data
 pg_home
+
+data/*
+!data/.gitkeep

@@ -10,11 +10,12 @@ requires-python = ">=3.14,<4"
 dependencies = [
     "certbot>=5",
     "certbot-dns-hetzner>=2.0.1",
+    "cryptography>=42.0.0",
     "fortigate-api>=2.0.2",
     "pydantic-settings>=2.5.2",
 ]
 [project.optional-dependencies]
-dev = ["ruff>=0", "ruff-lsp>=0", "mypy>=1"]
+dev = ["ruff>=0", "ruff-lsp>=0", "mypy>=1", "rich>=14.2.0,<15.0.0"]
 
 
 [build-system]

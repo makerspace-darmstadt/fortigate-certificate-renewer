@@ -49,8 +49,6 @@ USER app
 ENV APP_VERSION=${PACKAGE_VERSION}
 ENV PATH="/app:/app/.venv/bin:$PATH"
 ENV PYTHONPATH="${PYTHONPATH}:/app/src"
-ENV RENEWAL_DOMAIN="vpn.makerspace-darmstadt.de"
-ENV LE_CONTACT_MAIL="it@makerspace-darmstadt.de"
 ENV CERTBOT_BASE_PATH="/app/certbot"
 
 ENTRYPOINT [ "entrypoint.sh" ]
