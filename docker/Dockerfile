@@ -1,4 +1,4 @@
-ARG PYTHON_VERSION=3.13-alpine
+ARG PYTHON_VERSION=3.14-alpine
 
 # Stage 1: Base image with Poetry
 FROM python:${PYTHON_VERSION} AS base-stage

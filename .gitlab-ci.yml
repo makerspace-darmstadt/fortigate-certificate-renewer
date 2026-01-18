@@ -15,7 +15,7 @@ stages:
 
 .lint-base:
   stage: linting
-  image: python:3.13-alpine
+  image: python:3.14-alpine
   only:
     - merge_requests
     - master
@@ -51,7 +51,7 @@ type-check:
 
 check-version:
   stage: linting
-  image: python:3.13-alpine
+  image: python:3.14-alpine
   script:
     - apk add gcc libc-dev libffi-dev
     - pip install poetry

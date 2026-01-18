@@ -6,9 +6,9 @@ authors = ["Daniel Herrmann <daniel.herrmann@makerspace-darmstadt.de>"]
 readme = "README.md"
 
 [tool.poetry.dependencies]
-python = "^3.13"
+python = "^3.14"
 
-certbot = "^3"
+certbot = "^5"
 certbot-dns-hetzner = "^2.0.1"
 fortigate-api = "^2.0.2"
 pydantic-settings = "^2.5.2"
@@ -23,7 +23,7 @@ mypy = "^1.11.1"
 
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py314"
 line-length = 120
 fix = true
 src = ["src"]
@@ -71,5 +71,5 @@ convention = "numpy"
 ]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.14"
 follow_imports = "skip"
