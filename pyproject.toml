@@ -1,37 +1,35 @@
-[tool.poetry]
+[project]
 name = "fortinet-cert-renewer"
 version = "v0.1.0"
 description = ""
-authors = ["Daniel Herrmann <daniel.herrmann@makerspace-darmstadt.de>"]
+authors = [
+    { name = "Daniel Herrmann", email = "daniel.herrmann@makerspace-darmstadt.de" },
+]
 readme = "README.md"
+requires-python = ">=3.14,<4"
+dependencies = [
+    "certbot>=5",
+    "certbot-dns-hetzner>=2.0.1",
+    "fortigate-api>=2.0.2",
+    "pydantic-settings>=2.5.2",
+]
+[project.optional-dependencies]
+dev = ["ruff>=0", "ruff-lsp>=0", "mypy>=1"]
 
-[tool.poetry.dependencies]
-python = "^3.14"
 
-certbot = "^5"
-certbot-dns-hetzner = "^2.0.1"
-fortigate-api = "^2.0.2"
-pydantic-settings = "^2.5.2"
 [build-system]
-requires = ["poetry-core"]
+requires = ["poetry-core>=2.0.0"]
 build-backend = "poetry.core.masonry.api"
-
-[tool.poetry.group.dev.dependencies]
-ruff = "^0"
-ruff-lsp = "^0"
-mypy = "^1.11.1"
-
 
 [tool.ruff]
 target-version = "py314"
 line-length = 120
 fix = true
-src = ["src"]
+src = ["fortinet_cert_renewer"]
 
 [tool.ruff.lint.isort]
 case-sensitive = true
 detect-same-package = true
-known-first-party = ["app"]
 
 [tool.ruff.lint]
 select = [
