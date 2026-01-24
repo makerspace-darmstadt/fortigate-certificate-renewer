@@ -140,9 +140,9 @@ def ensure_intermediate_ca(fortigate: FortiGate, existing_certs: list[dict[str, 
     deletes other Lets Encrypt Intermediate CA certificates.
     """
 
-    # Get all installed certificates (type: remote-cer)
+    # Get all installed certificates (type: remote-ca)
     installed_certs = [
-        {"name": c["name"], "subject": c["subject_raw"]} for c in existing_certs if c["type"] == "remote-cer"
+        {"name": c["name"], "subject": c["subject_raw"]} for c in existing_certs if c["type"] == "remote-ca"
     ]
     # Remove whitespaces and invert the order of the subject
     installed_certs = [
@@ -167,8 +167,8 @@ def ensure_intermediate_ca(fortigate: FortiGate, existing_certs: list[dict[str, 
 
     with open(chain_file, "rb") as read:
         chain_data = base64.urlsafe_b64encode(read.read(-1)).decode()
-    data = {"file_content": chain_data, "scope": "global"}
-    response = fortigate.post(url="api/v2/monitor/vpn-certificate/remote/import", data=data)
+    data = {"file_content": chain_data, "import_method": "file", "scope": "global"}
+    response = fortigate.post(url="api/v2/monitor/vpn-certificate/ca/import", data=data)
     if not response.ok:
         print("Failed to install CA certificate on Fortigate.")
         print(response.json())
