@@ -126,7 +126,12 @@ def update_fortigate_certificate_configuration(fortigate: FortiGate, cert_name: 
     # Update the user authentication configuration
     print(f"Updating user authentication configuration to use certificate {cert_name}.")
     update_data = {"auth-cert": {"q_origin_key": cert_name}}
-    response = fortigate.put(url=f"api/v2/cmdb/user/setting?vdom={config.FORTIGATE_VDOM}", data=update_data)
+
+    url = "api/v2/cmdb/user/setting"
+    if config.FORTIGATE_USE_VDOM:
+        url += f"?vdom={config.FORTIGATE_VDOM}"
+
+    response = fortigate.put(url=url, data=update_data)
     if not response.ok:
         print("Failed to update user authentication configuration on Fortigate. Exiting.")
         print(response.json())
