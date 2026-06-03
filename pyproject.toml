@@ -1,6 +1,6 @@
 [project]
 name = "fortinet-cert-renewer"
-version = "0.3.2"
+version = "0.3.3"
 description = ""
 authors = [
     { name = "Daniel Herrmann", email = "daniel.herrmann@makerspace-darmstadt.de" },
@@ -14,9 +14,6 @@ dependencies = [
     "fortigate-api>=2.0.2",
     "pydantic-settings>=2.5.2",
 ]
-[project.optional-dependencies]
-dev = ["ruff>=0", "ruff-lsp>=0", "mypy>=1", "rich>=14.2.0,<15.0.0"]
-
 
 [build-system]
 requires = ["poetry-core>=2.0.0"]
@@ -72,3 +69,11 @@ convention = "numpy"
 [tool.mypy]
 python_version = "3.14"
 follow_imports = "skip"
+
+[dependency-groups]
+dev = [
+    "ruff>=0",
+    "ruff-lsp>=0",
+    "mypy>=1",
+    "rich>=15",
+]
