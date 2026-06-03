@@ -45,7 +45,7 @@ type-check:
     - apk add gcc libc-dev libffi-dev
     - pip install poetry
     - poetry config virtualenvs.create false
-    - poetry install --extras dev --no-root
+    - poetry install --with dev --no-root
     - poetry run mypy --install-types --non-interactive fortinet_cert_renewer
     - poetry run mypy fortinet_cert_renewer
 
