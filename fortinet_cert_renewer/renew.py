@@ -69,6 +69,11 @@ def get_certificate() -> None:
         f"{config.CERTBOT_BASE_PATH}/logs",
         "-m",
         config.LE_CONTACT_MAIL,
+        # Naming the certificate explicitly is what allows certbot to change the key type (RSA <-> ECDSA)
+        # of an existing certificate without asking. The name equals the one certbot picks by default.
+        "--cert-name",
+        config.CERTIFICATE_DOMAINS[0],
+        *config.CERTIFICATE_KEY_ALGORITHM.certbot_args,
     ]
     for domain in config.CERTIFICATE_DOMAINS:
         command.append("-d")
@@ -77,34 +82,48 @@ def get_certificate() -> None:
     subprocess.run(command, check=True)
 
 
-def install_certificate(fortigate: FortiGate, cert_file: Path, key_file: Path) -> str:
+def install_certificate(fortigate: FortiGate, cert_file: Path, key_file: Path, replace: bool) -> str:
     """
-    Install the certificate on the Fortigate Firewall
-    """
-    with open(cert_file, "rb") as read:
-        cert = base64.urlsafe_b64encode(read.read(-1)).decode()
-    with open(key_file, "rb") as read:
-        key = base64.urlsafe_b64encode(read.read(-1)).decode()
+    Install the certificate on the Fortigate Firewall under the configured name.
 
-    # Install the new certificate on the Fortigate
-    new_cert_name = f"{config.FORTIGATE_CERTIFICATE_NAME}_{datetime.today().strftime('%Y-%m-%d')}"
-    print(f"Installing new certificate {new_cert_name} on Fortigate.")
-    data = {
-        "certname": new_cert_name,
-        "file_content": cert,
-        "key_file_content": key,
-        "password": "",
-        "scope": "global",
-        "type": "regular",
-    }
-    response = fortigate.post(url="api/v2/monitor/vpn-certificate/local/import", data=data)
+    The name stays the same across renewals, so everything on the Fortigate that references the certificate
+    (management portal, user authentication, IPsec tunnels, ...) keeps working without being touched.
+    If ``replace`` is set, the certificate and key of the existing entry are replaced in place, since the
+    import endpoint refuses a name that is already in use.
+    """
+    cert_name = config.FORTIGATE_CERTIFICATE_NAME
+
+    if replace:
+        print(f"Replacing certificate {cert_name} on Fortigate.")
+        # Written twice on purpose: the IKE daemon ignores the first replacement in place of a certificate
+        # that was imported, and would keep serving the previous one on IPsec tunnels. A second write of
+        # the same content makes it reload (observed on FortiOS 8.0.3, the web GUI is not affected).
+        for _ in range(2):
+            response = fortigate.put(
+                url=f"api/v2/cmdb/certificate/local/{cert_name}",
+                data={"certificate": cert_file.read_text(), "private-key": key_file.read_text()},
+            )
+            if not response.ok:
+                break
+    else:
+        print(f"Installing new certificate {cert_name} on Fortigate.")
+        data = {
+            "certname": cert_name,
+            "file_content": base64.urlsafe_b64encode(cert_file.read_bytes()).decode(),
+            "key_file_content": base64.urlsafe_b64encode(key_file.read_bytes()).decode(),
+            "password": "",
+            "scope": "global",
+            "type": "regular",
+        }
+        response = fortigate.post(url="api/v2/monitor/vpn-certificate/local/import", data=data)
+
     if not response.ok:
         print("Failed to install new certificate on Fortigate. Exiting.")
         print(response.json())
         raise Exception("Failed to install new certificate on Fortigate.")
 
-    print(f"New certificate {new_cert_name} installed on Fortigate.")
-    return new_cert_name
+    print(f"Certificate {cert_name} installed on Fortigate.")
+    return cert_name
 
 
 def update_fortigate_certificate_configuration(fortigate: FortiGate, cert_name: str) -> None:
@@ -187,10 +206,9 @@ def main() -> None:
 
     - Verify if the certificate is missing or expires in less than 30 days
     - Obtain a new certificate from Lets Encrypt if required
-    - Install the new certificate on the Fortigate Firewall
+    - Install the new certificate on the Fortigate Firewall, replacing the existing one under the same name
     - Install the Intermediate CA if not already installed
     - Update the VPN configuration to use the new certificate
-    - Delete the old certificate from the Fortigate Firewall
     """
 
     # Connect to the Fortigate API
@@ -207,18 +225,19 @@ def main() -> None:
 
     all_existing_certs = response.json()["results"]
 
-    # Check if (a) a new certificate needs to be installed or (b) the name of the current certificate.
-    # if install_new_cert is True, a new certificate will be installed.
-    # If a new certificate was installed and current_cert_name is not None, the old certificate will be deleted.
+    # The certificate is installed under a fixed name and replaced in place on renewal.
+    # if install_new_cert is True, the certificate will be installed (or replaced, if it already exists).
     existing_cert: dict[str, Any] | None = next(
-        (cert for cert in all_existing_certs if cert["name"].startswith(config.FORTIGATE_CERTIFICATE_NAME)),
+        (
+            cert
+            for cert in all_existing_certs
+            if cert["type"] == "local-cer" and cert["name"] == config.FORTIGATE_CERTIFICATE_NAME
+        ),
         None,
     )
     install_new_cert: bool = True
-    current_cert_name: str | None = None
     if existing_cert:
         print(f"Existing certificate found: {existing_cert['name']}")
-        current_cert_name = existing_cert["name"]
         # valid_to contains the expiry date in linux format (1776515891). Check if it expires in less than 30 days.
         install_new_cert = (
             existing_cert["valid_to"]
@@ -240,24 +259,13 @@ def main() -> None:
 
     # Install the new certificate on the Fortigate
     if install_new_cert:
-        new_cert_name = install_certificate(fortigate, cert_file, key_file)
+        install_certificate(fortigate, cert_file, key_file, replace=existing_cert is not None)
 
     # Update the user authentication configuration
-    update_fortigate_certificate_configuration(
-        fortigate,
-        new_cert_name if install_new_cert else current_cert_name,  # type: ignore
-    )
+    update_fortigate_certificate_configuration(fortigate, config.FORTIGATE_CERTIFICATE_NAME)
 
     # Ensure that the intermediate CA is installed
     ensure_intermediate_ca(fortigate, all_existing_certs, cert_file)
-
-    # Delete the old certificate
-    if install_new_cert and current_cert_name:
-        print(f"Deleting old certificate {current_cert_name}")
-        response = fortigate.delete(url=f"api/v2/cmdb/certificate/local/{current_cert_name}")
-        if not response.ok:
-            print("Failed to delete old certificate on Fortigate. Exiting.")
-            print(response.json())
 
     print("Certificate renewal successful.")
 

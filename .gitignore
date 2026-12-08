@@ -157,3 +157,4 @@ pg_home
 
 data/*
 !data/.gitkeep
+.env-fortigate
