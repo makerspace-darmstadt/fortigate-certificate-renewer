@@ -2,7 +2,19 @@
 
 This image is intended for use as a Kubernetes Job, running periodically to refresh the VPN certificate on the Fortigate Firewall.
 
-The script obtains a TLS certificate from Let's Encrypt using DNS-01 validation (via Hetzner DNS), installs it on the Fortigate, updates the VPN and management portal to use it, and optionally manages the intermediate CA. Using this approach avoids having to run Let's Encrypt natively on the firewall: native Let's Encrypt on Fortigate requires port 443 to be dedicated on the outside interface for HTTP-01 validation, which blocks hosting anything else (e.g. a Virtual IP or other HTTPS service) on that interface. Running renewal off-box with DNS-01 keeps 443 available for your own services.
+The script obtains a TLS certificate from Let's Encrypt using DNS-01 validation (via Hetzner DNS), installs it on the Fortigate and makes the management portal and user authentication use it. Using this approach avoids having to run Let's Encrypt natively on the firewall: native Let's Encrypt on Fortigate requires port 443 to be dedicated on the outside interface for HTTP-01 validation, which blocks hosting anything else (e.g. a Virtual IP or other HTTPS service) on that interface. Running renewal off-box with DNS-01 keeps 443 available for your own services.
+
+## What a run does
+
+1. Reads the certificate named `FORTIGATE_CERTIFICATE_NAME` from the Fortigate and checks whether it is missing or expires within `REPLACE_IF_EXPIRES_IN_LESS_THAN` days.
+2. Checks the certificate Certbot keeps in `CERTBOT_BASE_PATH` the same way and requests a new one from Let's Encrypt if needed.
+3. Installs the certificate on the Fortigate if step 1 found it missing or due: imported if the name does not exist yet, replaced in place otherwise.
+4. Sets the certificate for the management portal (`admin-server-cert`) and user authentication (`auth-cert`).
+5. Imports the issuing CA from Certbot's `chain.pem` if the Fortigate does not have it yet.
+
+A run with nothing due changes nothing on the Fortigate. `CERTBOT_BASE_PATH` should be on a persistent volume, otherwise every run that installs a certificate requests a new one.
+
+## Configuration
 
 The following environment variables are supported:
 
@@ -13,10 +25,10 @@ The following environment variables are supported:
 | FORTIGATE_API_URL | No | Fortigate host (URL without protocol) | fortigate.mksp-da.de |
 | FORTIGATE_TLS_VERIFY | No | Whether to verify the Fortigate TLS certificate | false |
 | FORTIGATE_CERTIFICATE_NAME | No | Name of the certificate in Fortigate | MKSP_LE_CERT |
-| FORTIGATE_USE_VDOM | No | Whether to use a VDOM for VPN/cert config | true |
-| FORTIGATE_VDOM | No | VDOM that contains VPN settings and certificate | Makerspace |
+| FORTIGATE_USE_VDOM | No | Whether the user authentication setting lives in a VDOM | true |
+| FORTIGATE_VDOM | No | VDOM that contains the user authentication setting | Makerspace |
 | CERTBOT_BASE_PATH | No | Writable directory for Certbot config/work/logs | /app/certbot |
-| CERTIFICATE_DOMAINS | No | Comma-separated list of domains for the certificate | vpn.makerspace-darmstadt.de, login.mksp-da.de, fortigate.mksp-da.de |
+| CERTIFICATE_DOMAINS | No | Domains for the certificate as a JSON list, e.g. `["vpn.example.org","login.example.org"]`. The first one names the certificate in Certbot | `["vpn.makerspace-darmstadt.de","login.mksp-da.de","fortigate.mksp-da.de"]` |
 | CERTIFICATE_KEY_ALGORITHM | No | Key algorithm of the certificate: `ecdsa-p256`, `ecdsa-p384`, `rsa-2048`, `rsa-3072` or `rsa-4096` | ecdsa-p384 |
 | LE_CONTACT_MAIL | No | Contact email for Let's Encrypt | it@makerspace-darmstadt.de |
 | REPLACE_IF_EXPIRES_IN_LESS_THAN | No | Replace certificate if it expires within this many days | 30 |
@@ -25,8 +37,28 @@ The following environment variables are supported:
 
 **Key algorithm:** The choices are the certificate key types Let's Encrypt accepts. A change of `CERTIFICATE_KEY_ALGORITHM` does not replace the current certificate, it applies from the next renewal on.
 
-**Certificate name:** The certificate is installed as `FORTIGATE_CERTIFICATE_NAME` and replaced in place on every renewal, so whatever references it on the Fortigate (management portal, user authentication, IPsec tunnels) needs no change. Anything else that should use the certificate (e.g. an IPsec tunnel) is pointed at that name once, by hand.
+## Certificate name
 
-**Upgrading from a version with dated names:** Earlier versions installed each renewal under a new name with a date suffix (`MKSP_LE_CERT_2026-06-03`). The first run of this version installs the certificate under the fixed name and switches the management portal and user authentication to it. The dated certificate is left alone: switch anything else that references it to the fixed name, then delete it by hand.
+The certificate is installed as `FORTIGATE_CERTIFICATE_NAME` and replaced in place on every renewal. The script itself only sets it for the management portal and user authentication. Anything else that should use it, e.g. an IPsec tunnel, is pointed at that name once by hand and then follows every renewal without further changes; the Fortigate serves a replaced certificate on IPsec within about ten seconds.
 
 Note that existing VPN connections will be dropped when the active TLS certificate is changed.
+
+### Upgrading from a version before 0.4.0
+
+Earlier versions installed each renewal under a new name with a date suffix (`MKSP_LE_CERT_2026-06-03`) and deleted the previous one. From 0.4.0 on, dated certificates are ignored:
+
+1. The first run installs the certificate under the fixed name and switches the management portal and user authentication to it.
+2. Switch anything else that references the dated certificate to the fixed name (System > Certificates shows the references).
+3. Delete the dated certificate by hand.
+
+## Development
+
+Tasks are defined in `Taskfile.yml` ([Task](https://taskfile.dev)) and use Poetry:
+
+| Command | Purpose |
+| ------- | ------- |
+| `task install` | Install the dependencies |
+| `task lint` | Run ruff and mypy |
+| `task run` | Run the script locally, configured through `.env` (see `.env.example`) |
+| `task build` / `task run-docker` | Build and run the container image locally |
+| `task release VERSION=x.y.z` | Set the version, commit, tag and push; the tag pipeline builds and pushes the image |
