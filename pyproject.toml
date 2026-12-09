@@ -1,6 +1,6 @@
 [project]
 name = "fortinet-cert-renewer"
-version = "0.4.0"
+version = "0.5.0"
 description = ""
 authors = [
     { name = "Daniel Herrmann", email = "daniel.herrmann@makerspace-darmstadt.de" },
