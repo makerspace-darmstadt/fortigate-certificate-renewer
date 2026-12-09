@@ -38,7 +38,9 @@ class Settings(BaseSettings):
 
     FORTIGATE_API_URL: str = Field(default="fortigate.mksp-da.de")
     FORTIGATE_API_TOKEN: str = Field()
-    FORTIGATE_TLS_VERIFY: bool = Field(default=False)
+    # The Fortigate serves the certificate this tool installs on its admin interface, so the default
+    # host name verifies. Turn it off only to recover (certificate expired, access by IP address).
+    FORTIGATE_TLS_VERIFY: bool = Field(default=True)
     FORTIGATE_CERTIFICATE_NAME: str = Field(default="MKSP_LE_CERT")
     FORTIGATE_USE_VDOM: bool = Field(default=True)
     FORTIGATE_VDOM: str = Field(default="Makerspace")

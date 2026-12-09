@@ -23,7 +23,7 @@ The following environment variables are supported:
 | HETZNER_DNS_API_KEY | Yes | Hetzner DNS API token; written to Certbot credentials file by entrypoint | — |
 | FORTIGATE_API_TOKEN | Yes | API token to access the Fortigate firewall | — |
 | FORTIGATE_API_URL | No | Fortigate host (URL without protocol) | fortigate.mksp-da.de |
-| FORTIGATE_TLS_VERIFY | No | Whether to verify the Fortigate TLS certificate | false |
+| FORTIGATE_TLS_VERIFY | No | Whether to verify the Fortigate TLS certificate | true |
 | FORTIGATE_CERTIFICATE_NAME | No | Name of the certificate in Fortigate | MKSP_LE_CERT |
 | FORTIGATE_USE_VDOM | No | Whether the user authentication setting lives in a VDOM | true |
 | FORTIGATE_VDOM | No | VDOM that contains the user authentication setting | Makerspace |
@@ -35,6 +35,8 @@ The following environment variables are supported:
 
 **Hetzner DNS (DNS-01):** Certbot uses the `dns-hetzner` plugin. The container entrypoint writes `HETZNER_DNS_API_KEY` into `{CERTBOT_BASE_PATH}/credentials.ini` for Certbot.
 
+**TLS verification:** The Fortigate API is called with certificate verification. This works because the admin interface serves the certificate this tool installs, so `FORTIGATE_API_URL` must be a host name from `CERTIFICATE_DOMAINS` (not an IP address) and the Fortigate must use the certificate for its admin interface. Set `FORTIGATE_TLS_VERIFY=false` for a run if the installed certificate has already expired or the Fortigate still serves another one; otherwise the tool cannot connect to replace it.
+
 **Key algorithm:** The choices are the certificate key types Let's Encrypt accepts. A change of `CERTIFICATE_KEY_ALGORITHM` does not replace the current certificate, it applies from the next renewal on.
 
 ## Certificate name
@@ -42,6 +44,10 @@ The following environment variables are supported:
 The certificate is installed as `FORTIGATE_CERTIFICATE_NAME` and replaced in place on every renewal. The script itself only sets it for the management portal and user authentication. Anything else that should use it, e.g. an IPsec tunnel, is pointed at that name once by hand and then follows every renewal without further changes; the Fortigate serves a replaced certificate on IPsec within about ten seconds.
 
 Note that existing VPN connections will be dropped when the active TLS certificate is changed.
+
+### Upgrading from a version before 0.5.0
+
+From 0.5.0 on the Fortigate TLS certificate is verified by default. If `FORTIGATE_API_URL` is set to an IP address, change it to a host name from `CERTIFICATE_DOMAINS` (or set `FORTIGATE_TLS_VERIFY=false`), otherwise the run fails at login.
 
 ### Upgrading from a version before 0.4.0
 
